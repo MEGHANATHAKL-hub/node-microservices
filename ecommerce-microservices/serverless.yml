@@ -1,0 +1,574 @@
+service: ecommerce-microservices
+
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: nodejs18.x
+  region: ${opt:region, 'us-east-1'}
+  stage: ${opt:stage, 'dev'}
+  memorySize: 512
+  timeout: 30
+
+  environment:
+    STAGE: ${self:provider.stage}
+    AWS_REGION: ${self:provider.region}
+    USERS_TABLE: ${self:service}-${self:provider.stage}-users
+    PRODUCTS_TABLE: ${self:service}-${self:provider.stage}-products
+    CART_TABLE: ${self:service}-${self:provider.stage}-cart
+    ORDERS_TABLE: ${self:service}-${self:provider.stage}-orders
+    REVIEWS_TABLE: ${self:service}-${self:provider.stage}-reviews
+    S3_BUCKET: ${self:service}-${self:provider.stage}-assets
+    JWT_SECRET: ${env:JWT_SECRET}
+    JWT_REFRESH_SECRET: ${env:JWT_REFRESH_SECRET}
+    STRIPE_SECRET_KEY: ${env:STRIPE_SECRET_KEY}
+    STRIPE_WEBHOOK_SECRET: ${env:STRIPE_WEBHOOK_SECRET}
+
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:Query
+            - dynamodb:Scan
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+          Resource:
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.USERS_TABLE}"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.USERS_TABLE}/index/*"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.PRODUCTS_TABLE}"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.PRODUCTS_TABLE}/index/*"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.CART_TABLE}"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.CART_TABLE}/index/*"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.ORDERS_TABLE}"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.ORDERS_TABLE}/index/*"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.REVIEWS_TABLE}"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.REVIEWS_TABLE}/index/*"
+        - Effect: Allow
+          Action:
+            - s3:PutObject
+            - s3:GetObject
+            - s3:DeleteObject
+          Resource: "arn:aws:s3:::${self:provider.environment.S3_BUCKET}/*"
+        - Effect: Allow
+          Action:
+            - ses:SendEmail
+            - ses:SendRawEmail
+          Resource: "*"
+        - Effect: Allow
+          Action:
+            - events:PutEvents
+          Resource: "*"
+
+functions:
+  # User Management Service
+  userRegister:
+    handler: services/user-management/src/register.handler
+    events:
+      - http:
+          path: api/users/register
+          method: post
+          cors: true
+
+  userLogin:
+    handler: services/user-management/src/login.handler
+    events:
+      - http:
+          path: api/users/login
+          method: post
+          cors: true
+
+  userGetProfile:
+    handler: services/user-management/src/profile.getProfile
+    events:
+      - http:
+          path: api/users/profile
+          method: get
+          cors: true
+
+  userUpdateProfile:
+    handler: services/user-management/src/profile.updateProfile
+    events:
+      - http:
+          path: api/users/profile
+          method: put
+          cors: true
+
+  userDeleteAccount:
+    handler: services/user-management/src/profile.deleteAccount
+    events:
+      - http:
+          path: api/users/account
+          method: delete
+          cors: true
+
+  userForgotPassword:
+    handler: services/user-management/src/password.forgotPassword
+    events:
+      - http:
+          path: api/users/forgot-password
+          method: post
+          cors: true
+
+  userResetPassword:
+    handler: services/user-management/src/password.resetPassword
+    events:
+      - http:
+          path: api/users/reset-password
+          method: post
+          cors: true
+
+  userChangePassword:
+    handler: services/user-management/src/password.changePassword
+    events:
+      - http:
+          path: api/users/change-password
+          method: post
+          cors: true
+
+  # Product Catalog Service
+  productCreate:
+    handler: services/product-catalog/src/products.createProduct
+    events:
+      - http:
+          path: api/products
+          method: post
+          cors: true
+
+  productGetAll:
+    handler: services/product-catalog/src/products.getProducts
+    events:
+      - http:
+          path: api/products
+          method: get
+          cors: true
+
+  productGetById:
+    handler: services/product-catalog/src/products.getProductById
+    events:
+      - http:
+          path: api/products/{id}
+          method: get
+          cors: true
+
+  productUpdate:
+    handler: services/product-catalog/src/products.updateProduct
+    events:
+      - http:
+          path: api/products/{id}
+          method: put
+          cors: true
+
+  productDelete:
+    handler: services/product-catalog/src/products.deleteProduct
+    events:
+      - http:
+          path: api/products/{id}
+          method: delete
+          cors: true
+
+  # Categories
+  categoryCreate:
+    handler: services/product-catalog/src/categories.createCategory
+    events:
+      - http:
+          path: api/categories
+          method: post
+          cors: true
+
+  categoryGetAll:
+    handler: services/product-catalog/src/categories.getCategories
+    events:
+      - http:
+          path: api/categories
+          method: get
+          cors: true
+
+  categoryGetById:
+    handler: services/product-catalog/src/categories.getCategoryById
+    events:
+      - http:
+          path: api/categories/{id}
+          method: get
+          cors: true
+
+  categoryUpdate:
+    handler: services/product-catalog/src/categories.updateCategory
+    events:
+      - http:
+          path: api/categories/{id}
+          method: put
+          cors: true
+
+  categoryDelete:
+    handler: services/product-catalog/src/categories.deleteCategory
+    events:
+      - http:
+          path: api/categories/{id}
+          method: delete
+          cors: true
+
+  # Shopping Cart Service
+  cartGet:
+    handler: services/shopping-cart/src/cart.getCart
+    events:
+      - http:
+          path: api/cart
+          method: get
+          cors: true
+
+  cartAddItem:
+    handler: services/shopping-cart/src/cart.addItem
+    events:
+      - http:
+          path: api/cart/items
+          method: post
+          cors: true
+
+  cartUpdateItem:
+    handler: services/shopping-cart/src/cart.updateItem
+    events:
+      - http:
+          path: api/cart/items/{itemId}
+          method: put
+          cors: true
+
+  cartRemoveItem:
+    handler: services/shopping-cart/src/cart.removeItem
+    events:
+      - http:
+          path: api/cart/items/{itemId}
+          method: delete
+          cors: true
+
+  cartClear:
+    handler: services/shopping-cart/src/cart.clearCart
+    events:
+      - http:
+          path: api/cart
+          method: delete
+          cors: true
+
+  # Order Management Service
+  orderCreate:
+    handler: services/order-management/src/orders.createOrder
+    events:
+      - http:
+          path: api/orders
+          method: post
+          cors: true
+
+  orderGetAll:
+    handler: services/order-management/src/orders.getOrders
+    events:
+      - http:
+          path: api/orders
+          method: get
+          cors: true
+
+  orderGetById:
+    handler: services/order-management/src/orders.getOrderById
+    events:
+      - http:
+          path: api/orders/{id}
+          method: get
+          cors: true
+
+  orderUpdateStatus:
+    handler: services/order-management/src/orders.updateOrderStatus
+    events:
+      - http:
+          path: api/orders/{id}/status
+          method: put
+          cors: true
+
+  orderCancel:
+    handler: services/order-management/src/orders.cancelOrder
+    events:
+      - http:
+          path: api/orders/{id}/cancel
+          method: post
+          cors: true
+
+  # Payment Processing Service
+  paymentCreateIntent:
+    handler: services/payment-processing/src/payments.createPaymentIntent
+    events:
+      - http:
+          path: api/payments/create-intent
+          method: post
+          cors: true
+
+  paymentConfirm:
+    handler: services/payment-processing/src/payments.confirmPayment
+    events:
+      - http:
+          path: api/payments/confirm
+          method: post
+          cors: true
+
+  paymentGetStatus:
+    handler: services/payment-processing/src/payments.getPaymentStatus
+    events:
+      - http:
+          path: api/payments/{id}/status
+          method: get
+          cors: true
+
+  paymentRefund:
+    handler: services/payment-processing/src/payments.processRefund
+    events:
+      - http:
+          path: api/payments/refund
+          method: post
+          cors: true
+
+  paymentWebhook:
+    handler: services/payment-processing/src/payments.webhook
+    events:
+      - http:
+          path: api/payments/webhook
+          method: post
+          cors: true
+
+  # Notification Service
+  notificationOrderEvent:
+    handler: services/notification/src/email.handleOrderEvent
+    events:
+      - eventBridge:
+          pattern:
+            source:
+              - ecommerce.orders
+            detail-type:
+              - OrderCreated
+              - OrderShipped
+
+  # Review & Rating Service
+  reviewCreate:
+    handler: services/review-rating/src/reviews.createReview
+    events:
+      - http:
+          path: api/reviews
+          method: post
+          cors: true
+
+  reviewGetByProduct:
+    handler: services/review-rating/src/reviews.getProductReviews
+    events:
+      - http:
+          path: api/reviews/product/{productId}
+          method: get
+          cors: true
+
+  reviewUpdate:
+    handler: services/review-rating/src/reviews.updateReview
+    events:
+      - http:
+          path: api/reviews/{id}
+          method: put
+          cors: true
+
+  reviewDelete:
+    handler: services/review-rating/src/reviews.deleteReview
+    events:
+      - http:
+          path: api/reviews/{id}
+          method: delete
+          cors: true
+
+  reviewMarkHelpful:
+    handler: services/review-rating/src/reviews.markHelpful
+    events:
+      - http:
+          path: api/reviews/{id}/helpful
+          method: post
+          cors: true
+
+  reviewReport:
+    handler: services/review-rating/src/reviews.reportReview
+    events:
+      - http:
+          path: api/reviews/{id}/report
+          method: post
+          cors: true
+
+  # Analytics Service
+  analyticsTrackEvent:
+    handler: services/analytics/src/analytics.trackEvent
+    events:
+      - http:
+          path: api/analytics/event
+          method: post
+          cors: true
+
+  analyticsGetDashboard:
+    handler: services/analytics/src/analytics.getDashboard
+    events:
+      - http:
+          path: api/analytics/dashboard
+          method: get
+          cors: true
+
+  analyticsGetRevenue:
+    handler: services/analytics/src/analytics.getRevenue
+    events:
+      - http:
+          path: api/analytics/revenue
+          method: get
+          cors: true
+
+  # Search Service
+  searchProducts:
+    handler: services/search/src/search.searchProducts
+    events:
+      - http:
+          path: api/search
+          method: get
+          cors: true
+
+  searchAutocomplete:
+    handler: services/search/src/search.autocomplete
+    events:
+      - http:
+          path: api/search/autocomplete
+          method: get
+          cors: true
+
+  searchGetFilters:
+    handler: services/search/src/search.getFilters
+    events:
+      - http:
+          path: api/search/filters
+          method: get
+          cors: true
+
+resources:
+  Resources:
+    # DynamoDB Tables
+    UsersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.USERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: userId
+            AttributeType: S
+          - AttributeName: email
+            AttributeType: S
+        KeySchema:
+          - AttributeName: userId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: email-index
+            KeySchema:
+              - AttributeName: email
+                KeyType: HASH
+            Projection:
+              ProjectionType: ALL
+
+    ProductsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.PRODUCTS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: productId
+            AttributeType: S
+          - AttributeName: categoryId
+            AttributeType: S
+        KeySchema:
+          - AttributeName: productId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: categoryId-index
+            KeySchema:
+              - AttributeName: categoryId
+                KeyType: HASH
+            Projection:
+              ProjectionType: ALL
+
+    CartTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CART_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: userId
+            AttributeType: S
+          - AttributeName: cartItemId
+            AttributeType: S
+        KeySchema:
+          - AttributeName: userId
+            KeyType: HASH
+          - AttributeName: cartItemId
+            KeyType: RANGE
+
+    OrdersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.ORDERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: orderId
+            AttributeType: S
+          - AttributeName: userId
+            AttributeType: S
+        KeySchema:
+          - AttributeName: orderId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: userId-index
+            KeySchema:
+              - AttributeName: userId
+                KeyType: HASH
+            Projection:
+              ProjectionType: ALL
+
+    ReviewsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.REVIEWS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: reviewId
+            AttributeType: S
+          - AttributeName: productId
+            AttributeType: S
+        KeySchema:
+          - AttributeName: reviewId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: productId-index
+            KeySchema:
+              - AttributeName: productId
+                KeyType: HASH
+            Projection:
+              ProjectionType: ALL
+
+    # S3 Bucket for Assets
+    AssetsBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:provider.environment.S3_BUCKET}
+        CorsConfiguration:
+          CorsRules:
+            - AllowedOrigins:
+                - '*'
+              AllowedHeaders:
+                - '*'
+              AllowedMethods:
+                - GET
+                - PUT
+                - POST
+                - DELETE
+                - HEAD
+              MaxAge: 3000
+
+plugins:
+  - serverless-offline
+
+custom:
+  serverless-offline:
+    httpPort: 3000
